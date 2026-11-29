@@ -51,6 +51,8 @@ Two things apply to many rows:
 | Rule | Status | Actual value | Where |
 |---|---|---|---|
 | Priority weakness → gap → role | IMPLEMENTED | Rank weakness 0, CV gap 1, role 2, other 3. Ties follow the role's weight order. Gap = missing or partial skills | `app/services/interview.py` (`RANK`, `_plan_slots`, `start`) |
+| Weaknesses are role-specific | IMPLEMENTED | A weakness is prioritised only if the selected role (or job) requires the skill, or it is a shared behavioural skill: Communication, Teamwork, Problem solving, Time management, Leadership. Other weak skills are not asked in that session | `app/services/interview.py` (`SHARED_BEHAVIOURAL_SKILLS`, `_plan_slots`); FE `src/lib.js` (`selectQuestions`) |
+| Weak-skill cap | IMPLEMENTED | At most 2 weak-skill questions per session, and at most half the questions (rounded down: 3 questions allow 1). The role's weight order decides which; weak skills over the cap are not asked | `app/services/interview.py` (`MAX_WEAK_QUESTIONS`, `_plan_slots`); FE `src/lib.js` |
 | At least one behavioural | IMPLEMENTED | If no slot is behavioural: a random unused behavioural template's skill, else Communication/Teamwork/Leadership or a role skill not yet used. If the list is full, the last slot is replaced | `app/services/interview.py` (`_plan_slots`) |
 | No repeated skill | IMPLEMENTED | One question per skill in a session | `app/services/interview.py` (`_plan_slots`) |
 | Default count | IMPLEMENTED | 5 (`defaultQuestions`, admin-configurable). Client may send 1-10 | `interview.py:41`, `:184`; `app/schemas/interview.py:21`; `app/services/admin.py:50` |
@@ -80,7 +82,7 @@ Two things apply to many rows:
 
 | Rule | Status | Actual value | Where |
 |---|---|---|---|
-| Threshold and minimum sessions | IMPLEMENTED | Weak when the skill appeared in at least **2** completed sessions **and** its average is below **60**. Both are admin-configurable | `app/services/matching.py:15-17`, `:78`; `interview.py:176-177` |
+| Threshold and minimum sessions | IMPLEMENTED | Weak when the skill was asked in at least **2** completed sessions (of any role) **and** its average is below **60**. Both are admin-configurable | `app/services/matching.py:15-17`, `:78`; `interview.py:176-177` |
 
 ## 8. Employer
 

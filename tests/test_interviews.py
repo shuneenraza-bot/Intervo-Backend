@@ -97,6 +97,61 @@ def test_a_known_weakness_is_asked_first(client, auth, library):
     assert any(q["type"] == "behavioral" for q in interview["questions"])  # always one behavioural question
 
 
+@pytest.fixture
+def hr(db, library):
+    """A role that requires none of the frontend skills."""
+    db.add(Skill(id="recruitment", name="Recruitment", tip="", aliases=[]))
+    db.add(Skill(id="excel", name="Excel", tip="", aliases=[]))
+    db.flush()
+    db.add(JobRole(id="hr", domain_id="web", title="HR Associate"))
+    db.flush()
+    for skill_id, weight in [("recruitment", 3), ("communication", 3), ("excel", 2)]:
+        db.add(RoleSkill(role_id="hr", skill_id=skill_id, weight=weight))
+    db.commit()
+
+
+def make_weak(client, auth, *skills):
+    for session_id in ("w1", "w2"):
+        sync_session(client, auth, session_id, {s: 40 for s in skills})
+
+
+def test_a_weakness_the_role_does_not_require_is_not_asked(client, auth, hr):
+    make_weak(client, auth, "CSS", "JavaScript")
+    questions = start(client, auth, roleId="hr", count=5)["questions"]
+    assert not {"CSS", "JavaScript"} & {q["skill"] for q in questions}
+    assert not any(q["reason"] == "weakness" for q in questions)
+
+
+def test_a_weak_shared_behavioural_skill_is_asked_first(client, auth, hr):
+    make_weak(client, auth, "CSS", "Communication")
+    questions = start(client, auth, roleId="hr", count=4)["questions"]
+    assert (questions[0]["skill"], questions[0]["reason"]) == ("Communication", "weakness")
+    assert "CSS" not in [q["skill"] for q in questions]
+
+
+def test_a_shared_behavioural_weakness_is_asked_in_a_role_that_does_not_require_it(client, auth, library):
+    make_weak(client, auth, "Communication")  # not a skill of the test library's frontend role
+    first = start(client, auth)["questions"][0]
+    assert (first["skill"], first["reason"]) == ("Communication", "weakness")
+
+
+@pytest.mark.parametrize("count, expected", [(3, 1), (4, 2), (5, 2), (6, 2)])
+def test_weak_skill_questions_are_capped(client, auth, library, count, expected):
+    weak = {"React", "JavaScript", "CSS"}
+    make_weak(client, auth, *weak)
+    questions = start(client, auth, count=count)["questions"]
+    assert sum(q["skill"] in weak for q in questions) == expected
+    assert [q["reason"] for q in questions].count("weakness") == expected
+    assert "Python" in [q["skill"] for q in questions]  # the role's other skills are still covered
+
+
+def test_a_session_that_did_not_ask_a_skill_does_not_count_for_it(client, auth, library):
+    sync_session(client, auth, "s1", {"CSS": 40})
+    sync_session(client, auth, "s2", {"React": 85})
+    css = next(s for s in client.get("/api/progress", headers=auth).json()["skills"] if s["skill"] == "CSS")
+    assert css["sessions"] == 1 and css["weak"] is False
+
+
 def test_cv_gaps_come_after_weaknesses_and_before_role_skills(client, auth, library):
     client.put("/api/profile", headers=auth, json={"skills": ["React", "JavaScript"], "cv": None, "shareWithEmployers": False})
     interview = start(client, auth, count=3)

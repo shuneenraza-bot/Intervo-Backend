@@ -84,6 +84,6 @@ Invoke-RestMethod "$api/interviews/$($iv.id)" -Headers $h       # one interview 
 Invoke-RestMethod "$api/progress" -Headers $h | ConvertTo-Json -Depth 6
 ```
 
-`/progress` returns per-skill `avg`, `trend`, `sessions` and `weak` (average below `weakThreshold` in at least `weakMinSessions` sessions), the `scoreTrend` for the chart and the `weaknessProfile` with each skill's coaching tip. Run two more interviews with short answers on one skill and it becomes weak, then shows up first in the next interview's questions.
+`/progress` returns per-skill `avg`, `trend`, `sessions` and `weak` (average below `weakThreshold` in at least `weakMinSessions` sessions), the `scoreTrend` for the chart and the `weaknessProfile` with each skill's coaching tip. Run two more interviews with short answers on one skill and it becomes weak, then shows up first in the next interview for a role that requires it (shared behavioural skills: any role). A session asks at most 2 weak skills, and at most half its questions.
 
 Other candidates' interviews return `404`.

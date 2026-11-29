@@ -44,6 +44,9 @@ DEFAULT_CRITERIA = [("technical", 2, "technical"), ("relevance", 2, "all"), ("co
                     ("clarity", 1, "all"), ("communication", 1, "all"), ("star", 2, "behavioral")]
 RANK = {"weakness": 0, "gap": 1, "role": 2, "general": 3}
 BEHAVIOURAL_FALLBACK_SKILLS = ("Communication", "Teamwork", "Leadership")
+# A weakness in one of these is practised in any role; any other only where the role or job requires it.
+SHARED_BEHAVIOURAL_SKILLS = ("Communication", "Teamwork", "Problem solving", "Time management", "Leadership")
+MAX_WEAK_QUESTIONS = 2  # per session, and never more than half of its questions
 
 
 def _rules(db: Session) -> dict:
@@ -126,9 +129,18 @@ def _plan_slots(
     gaps: list[str], count: int, recent: dict[str, int],
 ) -> list[question_gen.Slot]:
     """Persistent weaknesses first, then CV gaps, then the role's highest-weighted skills, one
-    question per skill and always at least one behavioural. Each slot carries the stored template
-    to use if no new question is written: one the candidate hasn't answered in their last 3
-    sessions, otherwise the least recently used one."""
+    question per skill and always at least one behavioural. Only weaknesses in a required skill or
+    a shared behavioural skill count, at most MAX_WEAK_QUESTIONS of them (and at most half of
+    `count`); every other weak skill is left out of the session. Each slot carries the stored
+    template to use if no new question is written: one the candidate hasn't answered in their
+    last 3 sessions, otherwise the least recently used one."""
+
+    def position(skill: str) -> int:  # role weight order; skills outside the role come last
+        return role_skills.index(skill) if skill in role_skills else len(role_skills)
+
+    relevant = [s for s in weak if s in skills and (s in role_skills or s in SHARED_BEHAVIOURAL_SKILLS)]
+    targeted = sorted(relevant, key=position)[:min(MAX_WEAK_QUESTIONS, count // 2)]
+    skipped = set(weak) - set(targeted)
 
     def choose(pool: list[QuestionTemplate]) -> QuestionTemplate | None:
         fresh = [t for t in pool if t.id not in recent]
@@ -141,11 +153,12 @@ def _plan_slots(
         by_skill.setdefault(t.skill.name, []).append(t)
 
     def reason(skill: str) -> str:
-        return "weakness" if skill in weak else "gap" if skill in gaps else "role" if skill in role_skills else "general"
+        return "weakness" if skill in targeted else "gap" if skill in gaps else "role" if skill in role_skills else "general"
 
-    focus = list(dict.fromkeys([*role_skills, *weak]))  # skills we ask about even without a template
-    focus.sort(key=lambda s: (RANK[reason(s)], role_skills.index(s) if s in role_skills else len(role_skills)))
-    behavioural = [t for t in templates if t.type == "behavioral"]
+    # skills we ask about even without a template
+    focus = [s for s in dict.fromkeys([*role_skills, *targeted]) if s not in skipped]
+    focus.sort(key=lambda s: (RANK[reason(s)], position(s)))
+    behavioural = [t for t in templates if t.type == "behavioral" and t.skill.name not in skipped]
     others = [t.skill.name for t in random.sample(behavioural, len(behavioural)) if t.skill.name not in focus]
 
     picked: list[question_gen.Slot] = []
@@ -172,7 +185,8 @@ def _plan_slots(
             t = random.choice(spare)
             slot = question_gen.Slot(t.skill, "behavioral", reason(t.skill.name), t)
         else:
-            names = [n for n in (*BEHAVIOURAL_FALLBACK_SKILLS, *role_skills) if n in skills and n not in taken]
+            names = [n for n in (*BEHAVIOURAL_FALLBACK_SKILLS, *role_skills)
+                     if n in skills and n not in taken and n not in skipped]
             if names:
                 oldest = choose([t for t in by_skill.get(names[0], []) if t.type == "behavioral"])
                 slot = question_gen.Slot(skills[names[0]], "behavioral", reason(names[0]), oldest)
