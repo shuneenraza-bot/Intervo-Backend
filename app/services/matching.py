@@ -54,8 +54,8 @@ def match_skills(candidate_skills: list[str], required: list[dict], skill_config
 
 def skill_performance(sessions: list[dict], rules: dict) -> list[dict]:
     """Per-skill history across sessions (oldest to newest), weakest skill first. A skill is a
-    persistent weakness when it appears in at least `weakMinSessions` sessions and its average
-    stays below `weakThreshold`."""
+    persistent weakness when it was asked in at least `weakMinSessions` sessions (of any role)
+    and its average stays below `weakThreshold`. Sessions that didn't ask it don't count."""
     history: dict[str, dict] = {}
     for session in sorted(sessions, key=lambda s: s["date"]):
         for answer in session["answers"]:

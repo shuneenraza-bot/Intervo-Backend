@@ -255,7 +255,7 @@ def test_when_every_template_is_used_gemini_writes_a_new_question(client, auth, 
                     "keywords": ["join", "table", "filter", "row"], "follow_up": "Why would you do it that way?"}
 
     monkeypatch.setattr(ai, "get_provider", lambda: Writer())
-    picked = interview.select_questions(db, "Backend Developer", [{"name": "SQL", "weight": 3}], [], [], 2, [], _user(db).id)
+    picked = interview.select_questions(db, "Backend Developer", [{"name": "SQL", "weight": 3}], {}, [], 2, [], _user(db).id)
     sql = next(p for p in picked if p["skill"] == "SQL")
     assert sql["template_id"] not in ids
     assert db.get(QuestionTemplate, sql["template_id"]).source == "generated"
@@ -265,7 +265,7 @@ def test_when_every_template_is_used_and_gemini_is_off_the_oldest_is_asked_again
     ids = _sql_ids(db)
     _answered_session(db, _user(db).id, ids[:-1], 2)
     _answered_session(db, _user(db).id, [ids[-1]], 1)
-    picked = interview.select_questions(db, "Backend Developer", [{"name": "SQL", "weight": 3}], [], [], 2, [], _user(db).id)
+    picked = interview.select_questions(db, "Backend Developer", [{"name": "SQL", "weight": 3}], {}, [], 2, [], _user(db).id)
     sql = next(p for p in picked if p["skill"] == "SQL")
     assert sql["template_id"] in ids[:-1]  # not the newest one
     assert db.query(QuestionTemplate).filter_by(source="generated").count() == 0

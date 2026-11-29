@@ -186,5 +186,5 @@ def test_generated_questions_get_the_role_responsibilities(db, monkeypatch):
     monkeypatch.setattr(ai, "get_provider", lambda: Recorder())
     db.add(Skill(id="sql", name="SQL", aliases=["sql"], related=[]))
     db.commit()
-    interview.select_questions(db, "Data Analyst", [{"name": "SQL", "weight": 3}], [], [], 1, ["Clean data", "Find trends"])
+    interview.select_questions(db, "Data Analyst", [{"name": "SQL", "weight": 3}], {}, [], 1, ["Clean data", "Find trends"])
     assert seen and "- Clean data" in seen[0]
