@@ -145,6 +145,21 @@ def test_weak_skill_questions_are_capped(client, auth, library, count, expected)
     assert "Python" in [q["skill"] for q in questions]  # the role's other skills are still covered
 
 
+@pytest.mark.parametrize("scores, count, expected", [
+    # the lowest average takes the only slot, although its role weight is the lowest
+    ({"React": 50, "JavaScript": 45, "CSS": 20}, 3, ["CSS"]),
+    ({"React": 50, "JavaScript": 35, "CSS": 20}, 4, ["CSS", "JavaScript"]),
+    # equal averages: the higher role weight wins
+    ({"React": 50, "JavaScript": 30, "CSS": 30}, 3, ["JavaScript"]),
+])
+def test_the_weakest_skills_are_asked_first(client, auth, library, scores, count, expected):
+    for session_id in ("w1", "w2"):
+        sync_session(client, auth, session_id, scores)
+    questions = start(client, auth, count=count)["questions"]
+    assert [q["skill"] for q in questions[:len(expected)]] == expected
+    assert [q["skill"] for q in questions if q["reason"] == "weakness"] == expected
+
+
 def test_a_session_that_did_not_ask_a_skill_does_not_count_for_it(client, auth, library):
     sync_session(client, auth, "s1", {"CSS": 40})
     sync_session(client, auth, "s2", {"React": 85})

@@ -50,9 +50,9 @@ Two things apply to many rows:
 
 | Rule | Status | Actual value | Where |
 |---|---|---|---|
-| Priority weakness → gap → role | IMPLEMENTED | Rank weakness 0, CV gap 1, role 2, other 3. Ties follow the role's weight order. Gap = missing or partial skills | `app/services/interview.py` (`RANK`, `_plan_slots`, `start`) |
+| Priority weakness → gap → role | IMPLEMENTED | Rank weakness 0, CV gap 1, role 2, other 3. Weak skills are ordered by lowest average; all other ties follow the role's weight order. Gap = missing or partial skills | `app/services/interview.py` (`RANK`, `_plan_slots`, `start`) |
 | Weaknesses are role-specific | IMPLEMENTED | A weakness is prioritised only if the selected role (or job) requires the skill, or it is a shared behavioural skill: Communication, Teamwork, Problem solving, Time management, Leadership. Other weak skills are not asked in that session | `app/services/interview.py` (`SHARED_BEHAVIOURAL_SKILLS`, `_plan_slots`); FE `src/lib.js` (`selectQuestions`) |
-| Weak-skill cap | IMPLEMENTED | At most 2 weak-skill questions per session, and at most half the questions (rounded down: 3 questions allow 1). The role's weight order decides which; weak skills over the cap are not asked | `app/services/interview.py` (`MAX_WEAK_QUESTIONS`, `_plan_slots`); FE `src/lib.js` |
+| Weak-skill cap | IMPLEMENTED | At most 2 weak-skill questions per session, and at most half the questions (rounded down: 3 questions allow 1). The lowest averages are taken and asked first (equal averages: the role's weight order), so the weakest skill is always within the cap; weak skills over the cap are not asked | `app/services/interview.py` (`MAX_WEAK_QUESTIONS`, `_plan_slots`); FE `src/lib.js` |
 | At least one behavioural | IMPLEMENTED | If no slot is behavioural: a random unused behavioural template's skill, else Communication/Teamwork/Leadership or a role skill not yet used. If the list is full, the last slot is replaced | `app/services/interview.py` (`_plan_slots`) |
 | No repeated skill | IMPLEMENTED | One question per skill in a session | `app/services/interview.py` (`_plan_slots`) |
 | Default count | IMPLEMENTED | 5 (`defaultQuestions`, admin-configurable). Client may send 1-10 | `interview.py:41`, `:184`; `app/schemas/interview.py:21`; `app/services/admin.py:50` |

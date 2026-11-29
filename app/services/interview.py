@@ -125,13 +125,14 @@ def _missed_points(db: Session, candidate_id: str | None, skill_id: str) -> list
 
 
 def _plan_slots(
-    skills: dict[str, Skill], templates: list[QuestionTemplate], role_skills: list[str], weak: list[str],
+    skills: dict[str, Skill], templates: list[QuestionTemplate], role_skills: list[str], weak: dict[str, int],
     gaps: list[str], count: int, recent: dict[str, int],
 ) -> list[question_gen.Slot]:
     """Persistent weaknesses first, then CV gaps, then the role's highest-weighted skills, one
     question per skill and always at least one behavioural. Only weaknesses in a required skill or
     a shared behavioural skill count, at most MAX_WEAK_QUESTIONS of them (and at most half of
-    `count`); every other weak skill is left out of the session. Each slot carries the stored
+    `count`), taken and asked lowest average first (`weak` maps skill to average; equal averages
+    follow the role's weight order); every other weak skill is left out of the session. Each slot carries the stored
     template to use if no new question is written: one the candidate hasn't answered in their
     last 3 sessions, otherwise the least recently used one."""
 
@@ -139,7 +140,7 @@ def _plan_slots(
         return role_skills.index(skill) if skill in role_skills else len(role_skills)
 
     relevant = [s for s in weak if s in skills and (s in role_skills or s in SHARED_BEHAVIOURAL_SKILLS)]
-    targeted = sorted(relevant, key=position)[:min(MAX_WEAK_QUESTIONS, count // 2)]
+    targeted = sorted(relevant, key=lambda s: (weak[s], position(s)))[:min(MAX_WEAK_QUESTIONS, count // 2)]
     skipped = set(weak) - set(targeted)
 
     def choose(pool: list[QuestionTemplate]) -> QuestionTemplate | None:
@@ -157,7 +158,7 @@ def _plan_slots(
 
     # skills we ask about even without a template
     focus = [s for s in dict.fromkeys([*role_skills, *targeted]) if s not in skipped]
-    focus.sort(key=lambda s: (RANK[reason(s)], position(s)))
+    focus.sort(key=lambda s: (RANK[reason(s)], targeted.index(s) if s in targeted else position(s)))
     behavioural = [t for t in templates if t.type == "behavioral" and t.skill.name not in skipped]
     others = [t.skill.name for t in random.sample(behavioural, len(behavioural)) if t.skill.name not in focus]
 
@@ -199,7 +200,7 @@ def _plan_slots(
 
 
 def select_questions(
-    db: Session, role_title: str, required: list[dict], weak: list[str], gaps: list[str], count: int,
+    db: Session, role_title: str, required: list[dict], weak: dict[str, int], gaps: list[str], count: int,
     responsibilities: list[str] | None = None, candidate_id: str | None = None,
 ) -> list[dict]:
     """Plans the slots (see _plan_slots), then asks the provider for a new question for each one.
@@ -275,7 +276,7 @@ def start(db: Session, user: User, body: StartIn) -> dict:
         required = weighted_skills(role.skills)
 
     perf = skill_performance(_as_perf_input(_history(db, user.id)), rules)
-    weak = [p["skill"] for p in perf if p["weak"]]
+    weak = {p["skill"]: p["avg"] for p in perf if p["weak"]}
     profile = db.get(CandidateProfile, user.id)
     gaps: list[str] = []
     if profile is not None and (profile.parsed_cv or profile.skills):  # a saved CV
